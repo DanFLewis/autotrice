@@ -361,6 +361,33 @@ protected:
         return found;
     }
 
+    /// G1a: identical triggers share one token, so the records are per member: each token's current member, then the
+    /// ones queued behind it, in the order they resolve.
+    static QList<const TriggerEventRecord *> memberRecords(Server_Player *player)
+    {
+        QList<const TriggerEventRecord *> records;
+        for (const Server_Card *offer : offers(player)) {
+            records.append(&offer->getOfferedEvent());
+            for (const OfferedMember &member : offer->getOfferedQueue()) {
+                records.append(&member.event);
+            }
+        }
+        return records;
+    }
+
+    /// The one member record of @p player's offers that recorded @p blocker (by pointer, moved since or not).
+    static const TriggerEventRecord *recordAbout(Server_Player *player, const Server_Card *blocker)
+    {
+        const TriggerEventRecord *found = nullptr;
+        for (const TriggerEventRecord *record : memberRecords(player)) {
+            if (record->blocker.data() == blocker) {
+                EXPECT_EQ(found, nullptr) << "two members name the same blocker";
+                found = record;
+            }
+        }
+        return found;
+    }
+
     static void expectNoBlocker(const TriggerEventRecord &record)
     {
         EXPECT_TRUE(record.blocker.isNull());
@@ -376,11 +403,13 @@ TEST_F(TriggeredBlockerRecordTest, EachOfTwoBlockersHasItsOwnTrigger)
     Server_Card *first = place(players[1], "Test Bear", ZoneNames::TABLE);
     Server_Card *second = place(players[1], "Test Bear", ZoneNames::TABLE);
     Server_Card *biter = blockedAttack("Test Biter", {first, second});
-    ASSERT_EQ(offers(players[0]).size(), 2);
+    // G1a: the two triggers share one token with two members, each recording its own blocker.
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    ASSERT_EQ(offers(players[0]).first()->getOfferCount(), 2);
     for (Server_Card *blocker : {first, second}) {
-        Server_Card *offer = offerAbout(players[0], blocker);
-        ASSERT_NE(offer, nullptr);
-        const TriggerEventRecord &record = offer->getOfferedEvent();
+        const TriggerEventRecord *found = recordAbout(players[0], blocker);
+        ASSERT_NE(found, nullptr);
+        const TriggerEventRecord &record = *found;
         EXPECT_EQ(record.blockerPtr(), blocker);
         EXPECT_EQ(record.blockerZoneChanges, blocker->getZoneChanges());
         EXPECT_EQ(record.blockerController, players[1]->getPlayerId());
@@ -395,19 +424,21 @@ TEST_F(TriggeredBlockerRecordTest, ABlockerThatLeftAndReturnedIsAnotherObject)
     Server_Card *first = place(players[1], "Test Bear", ZoneNames::TABLE);
     Server_Card *second = place(players[1], "Test Bear", ZoneNames::TABLE);
     blockedAttack("Test Biter", {first, second});
-    Server_Card *offer = offerAbout(players[0], first);
-    Server_Card *other = offerAbout(players[0], second);
+    // G1a: one token, two members; the records are the members' (they stay put while the blockers move).
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    const TriggerEventRecord *offer = recordAbout(players[0], first);
+    const TriggerEventRecord *other = recordAbout(players[0], second);
     ASSERT_NE(offer, nullptr);
     ASSERT_NE(other, nullptr);
 
     move(players[1], ZoneNames::TABLE, first, players[1], ZoneNames::HAND);
-    EXPECT_EQ(offer->getOfferedEvent().blockerPtr(), nullptr) << "it left";
+    EXPECT_EQ(offer->blockerPtr(), nullptr) << "it left";
     move(players[1], ZoneNames::HAND, first, players[1], ZoneNames::TABLE);
-    EXPECT_EQ(offer->getOfferedEvent().blocker.data(), first);
-    EXPECT_NE(offer->getOfferedEvent().blockerZoneChanges, first->getZoneChanges());
-    EXPECT_EQ(offer->getOfferedEvent().blockerPtr(), nullptr) << "it came back as a new object";
-    EXPECT_EQ(offer->getOfferedEvent().blockerController, players[1]->getPlayerId()) << "last known";
-    EXPECT_EQ(other->getOfferedEvent().blockerPtr(), second) << "the other trigger is untouched";
+    EXPECT_EQ(offer->blocker.data(), first);
+    EXPECT_NE(offer->blockerZoneChanges, first->getZoneChanges());
+    EXPECT_EQ(offer->blockerPtr(), nullptr) << "it came back as a new object";
+    EXPECT_EQ(offer->blockerController, players[1]->getPlayerId()) << "last known";
+    EXPECT_EQ(other->blockerPtr(), second) << "the other trigger is untouched";
 }
 
 TEST_F(TriggeredBlockerRecordTest, TheControllerIsTheOneAtBlockTime)
@@ -428,19 +459,27 @@ TEST_F(TriggeredBlockerRecordTest, UndoKeepsEachTriggersOwnBlocker)
     Server_Card *first = place(players[1], "Test Bear", ZoneNames::TABLE);
     Server_Card *second = place(players[1], "Test Bear", ZoneNames::TABLE);
     blockedAttack("Test Biter", {first, second});
-    Server_Card *offer = offerAbout(players[0], first);
-    ASSERT_NE(offer, nullptr);
-    ASSERT_EQ(resolveCmd(players[0], offer), Response::RespOk);
+    // G1a: one token, two members; a Resolve takes the current member and the other becomes current.
     ASSERT_EQ(offers(players[0]).size(), 1);
-    EXPECT_EQ(offers(players[0]).first()->getOfferedEvent().blockerPtr(), second);
+    ASSERT_EQ(offers(players[0]).first()->getOfferCount(), 2);
+    const TriggerEventRecord &head = offers(players[0]).first()->getOfferedEvent();
+    Server_Card *taken = static_cast<Server_Card *>(head.blocker.data());
+    ASSERT_TRUE(taken == first || taken == second);
+    Server_Card *left = taken == first ? second : first;
+    ASSERT_EQ(resolveCmd(players[0], offers(players[0]).first()), Response::RespOk);
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    EXPECT_EQ(offers(players[0]).first()->getOfferCount(), 1);
+    EXPECT_EQ(offers(players[0]).first()->getOfferedEvent().blockerPtr(), left);
 
     ASSERT_EQ(undoCmd(players[0]), Response::RespOk);
-    ASSERT_EQ(offers(players[0]).size(), 2);
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    ASSERT_EQ(offers(players[0]).first()->getOfferCount(), 2);
+    EXPECT_EQ(offers(players[0]).first()->getOfferedEvent().blockerPtr(), taken) << "the taken member is current again";
     for (Server_Card *blocker : {first, second}) {
-        Server_Card *back = offerAbout(players[0], blocker);
+        const TriggerEventRecord *back = recordAbout(players[0], blocker);
         ASSERT_NE(back, nullptr);
-        EXPECT_EQ(back->getOfferedEvent().blockerPtr(), blocker);
-        EXPECT_EQ(back->getOfferedEvent().blockerController, players[1]->getPlayerId());
+        EXPECT_EQ(back->blockerPtr(), blocker);
+        EXPECT_EQ(back->blockerController, players[1]->getPlayerId());
     }
 }
 
@@ -451,8 +490,11 @@ TEST_F(TriggeredBlockerRecordTest, ACopiedTriggerKeepsTheOriginalsBlocker)
     Server_Card *first = place(players[1], "Test Bear", ZoneNames::TABLE);
     Server_Card *second = place(players[1], "Test Bear", ZoneNames::TABLE);
     blockedAttack("Test Biter", {first, second});
-    Server_Card *original = offerAbout(players[0], first); // not the last blocker
-    ASSERT_NE(original, nullptr);
+    // G1a: one token for both triggers; its current member is the one that gets copied.
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    Server_Card *original = offers(players[0]).first();
+    Server_Card *copied = static_cast<Server_Card *>(original->getOfferedEvent().blocker.data());
+    ASSERT_TRUE(copied == first || copied == second);
 
     GameCommand activate;
     activate.MutableExtension(Command_ActivateAbility::ext)->set_card_id(resonator->getId());
@@ -476,13 +518,17 @@ TEST_F(TriggeredBlockerRecordTest, ACopiedTriggerKeepsTheOriginalsBlocker)
     ASSERT_EQ(send(players[0], target), Response::RespOk);
     ASSERT_EQ(resolveCmd(players[0], ability), Response::RespOk);
 
-    ASSERT_EQ(offers(players[0]).size(), 3);
-    int aboutFirst = 0;
-    for (Server_Card *offer : offers(players[0])) {
-        aboutFirst += offer->getOfferedEvent().blockerPtr() == first ? 1 : 0;
-        EXPECT_EQ(offer->getOfferedEvent().blockerController, players[1]->getPlayerId());
+    int members = 0;
+    for (const Server_Card *offer : offers(players[0])) {
+        members += offer->getOfferCount();
     }
-    EXPECT_EQ(aboutFirst, 2) << "the original and its copy";
+    ASSERT_EQ(members, 3);
+    int aboutCopied = 0;
+    for (const TriggerEventRecord *record : memberRecords(players[0])) {
+        aboutCopied += record->blockerPtr() == copied ? 1 : 0;
+        EXPECT_EQ(record->blockerController, players[1]->getPlayerId());
+    }
+    EXPECT_EQ(aboutCopied, 2) << "the original and its copy";
 }
 
 TEST_F(TriggeredBlockerRecordTest, OtherCombatModesRecordNoBlocker)

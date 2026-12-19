@@ -366,17 +366,23 @@ protected:
 TEST_F(DamageBlockerLkiTest, DamagesOnlyTheRecordedBlockerAndUndoRestoresIt)
 {
     startGame();
-    Server_Card *first = place(players[1], "Test Bear", ZoneNames::TABLE);
+    Server_Card *first = place(players[1], "Test Wall", ZoneNames::TABLE);
     Server_Card *second = place(players[1], "Test Wall", ZoneNames::TABLE);
     blockedAttack("Test Acolyte", {first, second});
-    ASSERT_EQ(offers(players[0]).size(), 2);
-    ASSERT_EQ(resolveCmd(players[0], offerAbout(players[0], second)), Response::RespOk);
-    EXPECT_EQ(second->getDamage(), 2);
-    EXPECT_EQ(first->getDamage(), 0);
-    EXPECT_EQ(second->getZone()->getName(), QString(ZoneNames::TABLE));
+    // G1a: the two blocks' identical triggers share one token; each Resolve takes one member.
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    ASSERT_EQ(offers(players[0]).first()->getOfferCount(), 2);
+    Server_Card *hit = static_cast<Server_Card *>(offers(players[0]).first()->getOfferedEvent().blocker.data());
+    ASSERT_TRUE(hit == first || hit == second);
+    Server_Card *spared = hit == first ? second : first;
+    ASSERT_EQ(resolveCmd(players[0], offers(players[0]).first()), Response::RespOk);
+    EXPECT_EQ(hit->getDamage(), 2);
+    EXPECT_EQ(spared->getDamage(), 0);
+    EXPECT_EQ(hit->getZone()->getName(), QString(ZoneNames::TABLE));
     ASSERT_EQ(undoCmd(players[0]), Response::RespOk);
-    EXPECT_EQ(second->getDamage(), 0);
-    EXPECT_EQ(offers(players[0]).size(), 2);
+    EXPECT_EQ(hit->getDamage(), 0);
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    EXPECT_EQ(offers(players[0]).first()->getOfferCount(), 2) << "undo puts the member back";
 }
 
 TEST_F(DamageBlockerLkiTest, LethalDamageKillsTheBlocker)

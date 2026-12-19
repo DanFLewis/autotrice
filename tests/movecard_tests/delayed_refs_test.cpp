@@ -493,7 +493,9 @@ TEST_F(DelayedRefsTest, EachBlockerOfADoubleBlockIsRememberedByItsOwnTrigger)
     Server_Card *ogre = place(players[1], "Test Ogre", ZoneNames::TABLE);
     Server_Card *bear = place(players[1], "Test Bear", ZoneNames::TABLE);
     blockedAttack("Cockatrice", {ogre, bear});
-    ASSERT_EQ(offers(players[0]).size(), 2);
+    // G1a: the two blocks' identical triggers share one token; each Resolve takes one member.
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    ASSERT_EQ(offers(players[0]).first()->getOfferCount(), 2);
     ASSERT_EQ(resolveCmd(players[0], offers(players[0]).first()), Response::RespOk);
     ASSERT_EQ(resolveCmd(players[0], offers(players[0]).first()), Response::RespOk);
     ASSERT_EQ(delayedCount(), 2);

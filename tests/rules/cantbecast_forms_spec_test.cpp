@@ -64,8 +64,9 @@ TEST(CantbecastFormsSpecTest, NotCastFromTheirHandIsRead)
 TEST(CantbecastFormsSpecTest, UnsupportedFormsStayManual)
 {
     // Only CantBeCast reads it, and only in a single clause.
-    EXPECT_FALSE(reasonsOf("Mode$ CantBeActivated | ValidCard$ Card.!wasCastFromTheirHand").isEmpty());
-    EXPECT_FALSE(reasonsOf("Mode$ CantBeCast | ValidCard$ Creature.!wasCastFromTheirHand,Artifact").isEmpty());
+    // Card.!wasCastFromTheirHand reads under CantBeActivated and in multi-clause lists since CS4 (#1586).
+    EXPECT_TRUE(reasonsOf("Mode$ CantBeActivated | ValidCard$ Card.!wasCastFromTheirHand").isEmpty());
+    EXPECT_TRUE(reasonsOf("Mode$ CantBeCast | ValidCard$ Creature.!wasCastFromTheirHand,Artifact").isEmpty());
     EXPECT_FALSE(reasonsOf("Mode$ CantBeCast | ValidCard$ Card.NamedCardFoo | Caster$ Player.Opponent").isEmpty());
     EXPECT_FALSE(reasonsOf("Mode$ CantBeCast | ValidCard$ Card.SharesColorWith LastCastThisTurn").isEmpty());
     EXPECT_FALSE(reasonsOf("Mode$ CantBeCast | ValidCard$ Card | Caster$ Player.attackedBySourceThisCombat").isEmpty());

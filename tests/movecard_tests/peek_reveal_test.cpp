@@ -307,7 +307,8 @@ TEST_F(PeekRevealTest, SupportCheck)
         QStringList{});
     EXPECT_EQ(checkAbilityLink(ScriptAbility::parse("SP$ PeekAndReveal | RevealValid$ Card.sharesCreatureTypeWith")),
               QStringList{});
-    EXPECT_FALSE(
+    // sharesCreatureTypeWith Targeted is a readable selector since E3 (#1401).
+    EXPECT_TRUE(
         checkAbilityLink(ScriptAbility::parse("SP$ PeekAndReveal | RevealValid$ Card.sharesCreatureTypeWith Targeted"))
             .isEmpty());
     EXPECT_FALSE(checkAbilityLink(ScriptAbility::parse("SP$ PeekAndReveal | RevealOptional$ Maybe")).isEmpty());

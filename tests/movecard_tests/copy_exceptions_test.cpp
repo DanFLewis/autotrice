@@ -437,7 +437,7 @@ TEST_F(CopyExceptionsTest, NearMissesStayManual)
     put(players[0], "Test Bear");
     Server_Card *shell = put(players[0], "Test Shell");
     for (const char *line : {"DB$ Clone | Choices$ Creature.Other | NewName$ X | GainThisAbility$ True",
-                             "DB$ Clone | Choices$ Creature.Other | NewName$ X | Duration$ UntilYourNextTurn",
+                             // Duration$ UntilYourNextTurn is supported since J7 (#1550).
                              "DB$ Clone | Choices$ Creature.Other | NewName$ ChosenName"}) {
         EffectPlan plan;
         EXPECT_FALSE(planClone(line, shell, plan).isEmpty()) << line;

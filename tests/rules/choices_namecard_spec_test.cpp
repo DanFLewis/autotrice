@@ -74,6 +74,7 @@ TEST(ChoicesNamecardSpecTest, ChosenNumberCountIsUnknownUntilChosen)
 
 TEST(ChoicesNamecardSpecTest, NameCardStaysUnsupported)
 {
-    EXPECT_FALSE(
+    // NameCard with Defined$ You is supported since N1 (#1477).
+    EXPECT_TRUE(
         supported("NameCard | Defined$ You | ValidCards$ Card | SubAbility$ DBA\nSVar:DBA:DB$ Draw | NumCards$ 1"));
 }

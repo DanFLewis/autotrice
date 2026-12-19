@@ -34,7 +34,8 @@ TEST(CopyForetellRestSpecTest, CloneWithoutDurationStaysPermanentAndSupported)
 TEST(CopyForetellRestSpecTest, LongerCloneDurationsStayManual)
 {
     EXPECT_FALSE(supported("Clone | Choices$ Creature.Other | Duration$ UntilHostLeavesPlay"));
-    EXPECT_FALSE(supported("Clone | Choices$ Creature.Other | Duration$ UntilYourNextTurn"));
+    // Clone Duration$ UntilYourNextTurn is supported since J7 (#1550).
+    EXPECT_TRUE(supported("Clone | Choices$ Creature.Other | Duration$ UntilYourNextTurn"));
 }
 
 TEST(CopyForetellRestSpecTest, GainThisAbilityStaysManual)

@@ -49,7 +49,8 @@ TEST(ChangeZoneComputed, RandomPickReadsAComputedCountButNotAnUnreadableOne)
     EXPECT_TRUE(supported("Origin$ Graveyard | Destination$ Hand | ChangeType$ Creature | Hidden$ True | AtRandom$ True | "
                           "DefinedPlayer$ You | ChangeNum$ X",
                           "SVar:X:Count$Valid Creature.YouCtrl\n"));
-    EXPECT_FALSE(supported("Origin$ Graveyard | Destination$ Hand | ChangeType$ Creature | Hidden$ True | AtRandom$ True | "
+    // Count$YourSpeed is read since the Speed work (#1349).
+    EXPECT_TRUE(supported("Origin$ Graveyard | Destination$ Hand | ChangeType$ Creature | Hidden$ True | AtRandom$ True | "
                            "DefinedPlayer$ You | ChangeNum$ X",
                            "SVar:X:Count$YourSpeed\n"));
 }

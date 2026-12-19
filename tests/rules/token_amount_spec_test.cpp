@@ -56,7 +56,7 @@ TEST(TokenAmountSpecTest, OpponentsAttackedCountsDistinctOtherPlayers)
 TEST(TokenAmountSpecTest, UnreadableAmountsStayRefused)
 {
     EXPECT_EQ(reasonsOf("Token | TokenScript$ a | TokenAmount$ X", "SVar:X:Count$CastTotalManaSpent Cave"),
-              QStringList{QStringLiteral("expr:Token.TokenAmount")});
+              QStringList{}); // typed mana-spent totals are read since CS9 (#1608)
     EXPECT_EQ(reasonsOf("Mana | Produced$ C | Amount$ X", "SVar:X:Count$NoSuchCount"),
               QStringList{QStringLiteral("expr:Mana.Amount")});
 }

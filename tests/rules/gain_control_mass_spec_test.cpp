@@ -49,7 +49,8 @@ TEST(GainControlMass, OtherShapesStayManual)
     EXPECT_FALSE(reasons("SP$ GainControl | AllValid$ Creature | NewController$ Targeted").isEmpty());
     EXPECT_FALSE(reasons("SP$ GainControl | AllValid$ Creature | LoseControl$ LeavesPlay").isEmpty());
     EXPECT_FALSE(reasons("SP$ GainControl | AllValid$ Creature | RememberControlled$ True").isEmpty());
-    EXPECT_FALSE(reasons("SP$ GainControl | AllValid$ Creature | ValidTgts$ Opponent").isEmpty());
+    // AllValid with a targeted player is supported since M2-2 (#1578).
+    EXPECT_TRUE(reasons("SP$ GainControl | AllValid$ Creature | ValidTgts$ Opponent").isEmpty());
     EXPECT_FALSE(reasons("SP$ GainControl | AllValid$ Creature | Defined$ Self").isEmpty());
     EXPECT_FALSE(reasons("SP$ GainControl | AllValid$ Creature.TargetedPlayerCtrl").isEmpty());
     EXPECT_FALSE(reasons("SP$ GainControl | AllValid$ Creature.ControlledBy TriggeredTarget").isEmpty());

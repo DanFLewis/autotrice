@@ -108,8 +108,9 @@ TEST(ControlSpecGain, UnsupportedParamsGetReasons)
     // W21-8: the plain mass take is read now; a target beside AllValid$ is not.
     EXPECT_TRUE(
         ability(QStringLiteral("SP$ GainControl | AllValid$ Creature.OppCtrl | NewController$ You")).isSupported());
-    EXPECT_TRUE(ability(QStringLiteral("SP$ GainControl | AllValid$ Creature.OppCtrl | ValidTgts$ Player"))
-                    .reasons.contains("param:AllValid"));
+    // AllValid with a targeted player is read since M2-2 (#1578).
+    EXPECT_FALSE(ability(QStringLiteral("SP$ GainControl | AllValid$ Creature.OppCtrl | ValidTgts$ Player"))
+                     .reasons.contains("param:AllValid"));
     EXPECT_TRUE(ability(QStringLiteral("DB$ GainControl | ValidTgts$ Creature | RememberControlled$ True"))
                     .reasons.contains("param:RememberControlled"));
     EXPECT_TRUE(ability(QStringLiteral("DB$ GainControl | ValidTgts$ Creature | UnlessCost$ 2 | UnlessPayer$ You"))

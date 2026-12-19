@@ -49,9 +49,11 @@ TEST(AltCostDiscardTapSpec, WhatTheServerCannotPayStaysManual)
     EXPECT_TRUE(alt("Discard<1/Swamp> tapXType<1/Creature>").reasons.contains("cost:several-picks"));
     for (const char *cost : {"Discard<1/Card.SharesColorWith/color sharing>", "Discard<1/Hand>", "Discard<1/Random>",
                              "Discard<X/Card>", "Discard<1/CARDNAME>", "tapXType<X/Creature>", "tapXType<1/CARDNAME>",
-                             "tapXType<2/Creature.sharesCreatureTypeWith Targeted>", "tapXType<1/Artifact;Creature>"}) {
+                             "tapXType<1/Artifact;Creature>"}) {
         EXPECT_FALSE(alt(cost).isSupported()) << cost;
     }
+    // sharesCreatureTypeWith Targeted is a readable selector since E3 (#1401).
+    EXPECT_TRUE(alt("tapXType<2/Creature.sharesCreatureTypeWith Targeted>").isSupported());
 }
 
 TEST(AltCostDiscardTapSpec, RealScripts)

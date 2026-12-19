@@ -359,6 +359,13 @@ protected:
         return found;
     }
 
+    /// G1a: the two blockers' identical triggers share one token; this is the blocker its current member recorded (the
+    /// one a Resolve acts on next).
+    static Server_Card *currentBlocker(Server_Player *player)
+    {
+        return static_cast<Server_Card *>(offers(player).first()->getOfferedEvent().blocker.data());
+    }
+
     static void expectNoBlocker(const TriggerEventRecord &record)
     {
         EXPECT_TRUE(record.blocker.isNull());
@@ -374,16 +381,19 @@ TEST_F(TriggeredBlockerCardsTest, ADoubleBlockGivesTwoTriggersEachDestroyingItsO
     Server_Card *first = place(players[1], "Test Bear", ZoneNames::TABLE);
     Server_Card *second = place(players[1], "Test Bear", ZoneNames::TABLE);
     blockedAttack("Test Destroyer", {first, second});
-    ASSERT_EQ(offers(players[0]).size(), 2);
-    Server_Card *offer = offerAbout(players[0], second);
-    ASSERT_NE(offer, nullptr);
-    ASSERT_EQ(resolveCmd(players[0], offer), Response::RespOk);
-    EXPECT_EQ(first->getZone()->getName(), QString(ZoneNames::TABLE));
-    EXPECT_EQ(second->getZone()->getName(), QString(ZoneNames::GRAVE));
-    offer = offerAbout(players[0], first);
-    ASSERT_NE(offer, nullptr);
-    ASSERT_EQ(resolveCmd(players[0], offer), Response::RespOk);
-    EXPECT_EQ(first->getZone()->getName(), QString(ZoneNames::GRAVE));
+    // G1a: one token standing for both triggers; each Resolve takes one member and destroys that member's blocker.
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    ASSERT_EQ(offers(players[0]).first()->getOfferCount(), 2);
+    const Server_Card *firstHit = currentBlocker(players[0]);
+    ASSERT_TRUE(firstHit == first || firstHit == second);
+    const Server_Card *secondHit = firstHit == first ? second : first;
+    ASSERT_EQ(resolveCmd(players[0], offers(players[0]).first()), Response::RespOk);
+    EXPECT_EQ(firstHit->getZone()->getName(), QString(ZoneNames::GRAVE));
+    EXPECT_EQ(secondHit->getZone()->getName(), QString(ZoneNames::TABLE));
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    EXPECT_EQ(currentBlocker(players[0]), secondHit) << "the next member is the other blocker's";
+    ASSERT_EQ(resolveCmd(players[0], offers(players[0]).first()), Response::RespOk);
+    EXPECT_EQ(secondHit->getZone()->getName(), QString(ZoneNames::GRAVE));
 }
 
 TEST_F(TriggeredBlockerCardsTest, ADoubleBlockPumpsAndCountersEachOwnBlocker)
@@ -392,11 +402,16 @@ TEST_F(TriggeredBlockerCardsTest, ADoubleBlockPumpsAndCountersEachOwnBlocker)
     Server_Card *first = place(players[1], "Test Bear", ZoneNames::TABLE);
     Server_Card *second = place(players[1], "Test Bear", ZoneNames::TABLE);
     blockedAttack("Test Pumper", {first, second});
-    ASSERT_EQ(offers(players[0]).size(), 2);
-    ASSERT_EQ(resolveCmd(players[0], offerAbout(players[0], first)), Response::RespOk);
-    EXPECT_NE(first->getPT(), second->getPT());
-    EXPECT_EQ(first->getPT(), QString("1/1"));
-    EXPECT_EQ(second->getPT(), QString("2/2"));
+    // G1a: one token for both triggers; the Resolve acts on the current member's blocker only.
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    ASSERT_EQ(offers(players[0]).first()->getOfferCount(), 2);
+    const Server_Card *hit = currentBlocker(players[0]);
+    ASSERT_TRUE(hit == first || hit == second);
+    const Server_Card *spared = hit == first ? second : first;
+    ASSERT_EQ(resolveCmd(players[0], offers(players[0]).first()), Response::RespOk);
+    EXPECT_NE(hit->getPT(), spared->getPT());
+    EXPECT_EQ(hit->getPT(), QString("1/1"));
+    EXPECT_EQ(spared->getPT(), QString("2/2"));
 }
 
 TEST_F(TriggeredBlockerCardsTest, PutCounterGoesOnTheBlockerAndUndoTakesItOff)
@@ -405,13 +420,20 @@ TEST_F(TriggeredBlockerCardsTest, PutCounterGoesOnTheBlockerAndUndoTakesItOff)
     Server_Card *first = place(players[1], "Test Bear", ZoneNames::TABLE);
     Server_Card *second = place(players[1], "Test Bear", ZoneNames::TABLE);
     blockedAttack("Test Grower", {first, second});
-    ASSERT_EQ(offers(players[0]).size(), 2);
-    ASSERT_EQ(resolveCmd(players[0], offerAbout(players[0], second)), Response::RespOk);
-    EXPECT_TRUE(first->getCounters().isEmpty());
-    EXPECT_FALSE(second->getCounters().isEmpty());
+    // G1a: one token for both triggers; the Resolve acts on the current member's blocker only.
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    ASSERT_EQ(offers(players[0]).first()->getOfferCount(), 2);
+    Server_Card *hit = currentBlocker(players[0]);
+    ASSERT_TRUE(hit == first || hit == second);
+    Server_Card *spared = hit == first ? second : first;
+    ASSERT_EQ(resolveCmd(players[0], offers(players[0]).first()), Response::RespOk);
+    EXPECT_TRUE(spared->getCounters().isEmpty());
+    EXPECT_FALSE(hit->getCounters().isEmpty());
     ASSERT_EQ(undoCmd(players[0]), Response::RespOk);
-    EXPECT_TRUE(second->getCounters().isEmpty());
-    EXPECT_EQ(offers(players[0]).size(), 2);
+    EXPECT_TRUE(hit->getCounters().isEmpty());
+    ASSERT_EQ(offers(players[0]).size(), 1);
+    EXPECT_EQ(offers(players[0]).first()->getOfferCount(), 2) << "undo puts the member back";
+    EXPECT_EQ(currentBlocker(players[0]), hit);
 }
 
 TEST_F(TriggeredBlockerCardsTest, ABlockerThatLeftIsNotHitAndNothingElseIs)

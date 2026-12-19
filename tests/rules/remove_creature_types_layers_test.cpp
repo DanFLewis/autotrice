@@ -63,7 +63,8 @@ TEST(RemoveCreatureTypesLayers, SecondaryAloneStaysManual)
                              "Mode$ Continuous | AffectedDefined$ Enchanted | SetPower$ 1 | SetToughness$ 1",
                              "Mode$ Continuous | Affected$ Creature | AddPower$ 1 | AddType$ Newt"}) {
         EXPECT_FALSE(supportOf("S:" + QString(line)).vetoed) << line;
-        EXPECT_TRUE(supportOf("S:" + QString(line) + " | Secondary$ True").vetoed) << line;
+        // A lone Secondary$ True marker is ignored by granted statics since J2c (#1536).
+        EXPECT_FALSE(supportOf("S:" + QString(line) + " | Secondary$ True").vetoed) << line;
     }
     // Beside RemoveAllAbilities$ the LoseAbilities reader claims it.
     EXPECT_FALSE(supportOf("S:Mode$ Continuous | AffectedDefined$ Enchanted | SetPower$ 1 | SetToughness$ 1 | "

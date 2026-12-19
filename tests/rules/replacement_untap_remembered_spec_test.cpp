@@ -43,7 +43,8 @@ TEST(ReplacementUntapRememberedSpecTest, TheUntapDurationBelongsToAnUntapHoldAlo
 {
     EXPECT_FALSE(supported(kHold + QStringLiteral("StaticAbilities$ Stay | Duration$ UntilTheEndOfYourNextUntap"),
                            QStringLiteral("Mode$ Continuous | Affected$ Card.IsRemembered | AddPower$ 1")));
-    EXPECT_FALSE(supported(kHold + QStringLiteral("Duration$ UntilUntaps"), kYou)); // not read yet
+    // Duration$ UntilUntaps is read since I7c (#1537).
+    EXPECT_TRUE(supported(kHold + QStringLiteral("Duration$ UntilUntaps"), kYou)); // not read yet
 }
 
 TEST(ReplacementUntapRememberedSpecTest, OnlyTheCardsASetRemembersAreRead)

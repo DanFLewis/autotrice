@@ -44,6 +44,11 @@ TEST(KeywordGrantParam, UnreadableOrUnimplementedFormsStayManual)
         face.statics.append(
             ScriptAbility::parse(QStringLiteral("Mode$ Continuous | Affected$ Creature.YouCtrl | AddKeyword$ %1")
                                      .arg(QString::fromLatin1(k))));
-        EXPECT_TRUE(checkSupport(face).vetoedByStatic) << k;
+        // Continuous AddKeyword reads these forms since J2a (#1523).
+        const bool readNow = QStringLiteral("Protection:Card.Black:black:Card.CardUID_HostCardUID Afterlife:1 "
+                                            "Annihilator:2 Flanking")
+                                 .split(' ')
+                                 .contains(QString::fromLatin1(k));
+        EXPECT_EQ(checkSupport(face).vetoedByStatic, !readNow) << k;
     }
 }

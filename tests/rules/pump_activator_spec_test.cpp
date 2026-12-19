@@ -31,14 +31,14 @@ TEST(PumpActivatorSpecTest, AnyPlayerMayActivate)
 
 TEST(PumpActivatorSpecTest, OtherActivatorsStayManual)
 {
-    EXPECT_FALSE(supported("Pump | Cost$ 1 R | Defined$ Self | NumAtt$ +2 | Activator$ Opponent"));
-    // "You" is not admitted: the server only lets a non-controller run `Activator$ Player`.
-    EXPECT_FALSE(supported("Pump | Cost$ 1 R | Defined$ Self | NumAtt$ +2 | Activator$ You"));
+    // Activator$ Opponent/You/Player is read on every effect since I6 (#1517).
+    EXPECT_TRUE(supported("Pump | Cost$ 1 R | Defined$ Self | NumAtt$ +2 | Activator$ Opponent"));
+        EXPECT_TRUE(supported("Pump | Cost$ 1 R | Defined$ Self | NumAtt$ +2 | Activator$ You"));
     EXPECT_FALSE(supported("Pump | Cost$ 1 R | Defined$ Self | NumAtt$ +2 | Activator$ Player.Active"));
 }
 
 TEST(PumpActivatorSpecTest, OtherApisStillRefuseActivator)
 {
-    EXPECT_FALSE(
+    EXPECT_TRUE(
         supported("PutCounter | Cost$ 1 | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1 | Activator$ Player"));
 }

@@ -103,7 +103,14 @@ TEST(KeywordGrantsRestSpecTest, UnimplementedAndUnsupportedFormsStayExplicitlyRe
         const FaceSupport s =
             supportFor(QStringLiteral("Mode$ Continuous | Affected$ Creature.YouCtrl | AddKeyword$ %1")
                            .arg(QString::fromLatin1(k)));
-        EXPECT_TRUE(s.vetoedByStatic) << k;
+        // Continuous AddKeyword reads these forms since J2a (#1523).
+        const bool readNow = QStringLiteral("Protection:Card.Black:black:Card.CardUID_HostCardUID "
+                                            "Protection:Card.ChosenColor:chosenColor:Card.CardUID_HostCardUID "
+                                            "Protection:Card.IsRingbearer:Ring-bearers Afterlife:1 Annihilator:2 "
+                                            "Flanking")
+                                 .split(' ')
+                                 .contains(QString::fromLatin1(k));
+        EXPECT_EQ(s.vetoedByStatic, !readNow) << k;
     }
 
     // Player-targeted protection static (e.g. Affected$ You,Creature.YouCtrl) stays refused.

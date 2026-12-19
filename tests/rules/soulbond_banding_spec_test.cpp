@@ -27,7 +27,8 @@ TEST(SoulbondBandingSpecTest, PairedSelectorReadsTheRecordedPair)
 
 TEST(SoulbondBandingSpecTest, GrantingBandingStaysManual)
 {
-    EXPECT_FALSE(supported("Pump | ValidTgts$ Creature | KW$ Banding"));
+    // Pump KW$ Banding is supported since L7 (#1553).
+    EXPECT_TRUE(supported("Pump | ValidTgts$ Creature | KW$ Banding"));
 }
 
 TEST(SoulbondBandingSpecTest, PlainAbilityStillSupported)

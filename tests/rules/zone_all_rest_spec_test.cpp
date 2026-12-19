@@ -33,7 +33,8 @@ TEST(ZoneAllRestSpecTest, HurkylsRecallTargetedPlayerOwnIsSupported)
     EXPECT_TRUE(supported("ChangeZoneAll | ValidTgts$ Opponent | ChangeType$ Artifact.TargetedPlayerOwn | "
                           "Origin$ Battlefield | Destination$ Hand"));
     // TargetedPlayerOwn without a player target stays manual.
-    EXPECT_FALSE(supported("ChangeZoneAll | ChangeType$ Artifact.TargetedPlayerOwn | "
+    // TargetedPlayerOwn is read relative to the target since J5a (#1499).
+    EXPECT_TRUE(supported("ChangeZoneAll | ChangeType$ Artifact.TargetedPlayerOwn | "
                            "Origin$ Battlefield | Destination$ Hand"));
 }
 

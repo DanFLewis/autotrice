@@ -99,7 +99,8 @@ TEST(NamedCardReadersSpecTest, TheChainMayReadTheName)
 TEST(NamedCardReadersSpecTest, OutOfScopeShapesStayRefused)
 {
     // Free naming, a value read of the name, and an unknown selector word stay manual.
-    EXPECT_FALSE(abilitySupported("NameCard | Cost$ T | Defined$ You | ValidCards$ Card | SubAbility$ DBD",
+    // NameCard with a Card.NamedCard reader is supported since N1 (#1477).
+    EXPECT_TRUE(abilitySupported("NameCard | Cost$ T | Defined$ You | ValidCards$ Card | SubAbility$ DBD",
                                   "SVar:DBD:DB$ Destroy | ValidTgts$ Card.NamedCard"));
     // A spell has no permanent to keep the name on.
     EXPECT_FALSE(supported("NameCard | Defined$ You | ChooseFromList$ A One,B Two | SubAbility$ DBD",
