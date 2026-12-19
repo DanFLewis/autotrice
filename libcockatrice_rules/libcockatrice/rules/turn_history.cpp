@@ -58,8 +58,8 @@ void TurnHistory::addSacrifice(const TurnSacrifice &sac)
     sacrifices.append(sac);
 }
 
-std::optional<int> TurnHistory::countMoves(const QString &to, const QString &from, const ValidSelector &selector,
-                                           int viewerId) const
+std::optional<int>
+TurnHistory::countMoves(const QString &to, const QString &from, const ValidSelector &selector, int viewerId) const
 {
     int total = 0;
     bool unknown = false;
@@ -86,8 +86,8 @@ std::optional<int> TurnHistory::countMoves(const QString &to, const QString &fro
     return total;
 }
 
-std::optional<bool> TurnHistory::anyMove(const QString &to, const QString &from, const ValidSelector &selector,
-                                         int viewerId) const
+std::optional<bool>
+TurnHistory::anyMove(const QString &to, const QString &from, const ValidSelector &selector, int viewerId) const
 {
     bool unknown = movesTruncated;
     for (const TurnMove &move : moves) {
@@ -111,12 +111,36 @@ std::optional<bool> TurnHistory::anyMove(const QString &to, const QString &from,
     return false;
 }
 
-std::optional<int> TurnHistory::countCasts(const SpellFilter &filter, int viewerId) const
+std::optional<int>
+TurnHistory::countCasts(const SpellFilter &filter, int viewerId, std::optional<quintptr> sourceCard) const
 {
+    // Q1b: `CastSaSource` compares a cast entry with the resolving source. The source's mana cost is read from its
+    // own cast entry (a resolving spell was cast this turn), so the `$CardManaCost` form needs no board.
+    QString sourceManaCost;
+    bool sourceManaCostKnown = false;
+    if (sourceCard) {
+        for (const TurnCast &cast : casts) {
+            if (cast.card == *sourceCard) {
+                sourceManaCost = cast.spell.card.manaCost;
+                sourceManaCostKnown = cast.spell.card.manaCostKnown;
+                break;
+            }
+        }
+    }
     int total = 0;
     for (const TurnCast &cast : casts) {
         SpellFacts spell = cast.spell;
         spell.card.youControl = cast.casterId == viewerId;
+        if (sourceCard && cast.card) {
+            const bool isSource = cast.card == *sourceCard;
+            spell.card.castSaSourceKnown = true;
+            spell.card.castSaSource = isSource;
+            spell.card.castSaSourceManaCostKnown = true;
+            spell.card.castSaSourceManaCost = isSource;
+        } else if (sourceManaCostKnown && spell.card.manaCostKnown) {
+            spell.card.castSaSourceManaCostKnown = true;
+            spell.card.castSaSourceManaCost = spell.card.manaCost == sourceManaCost;
+        }
         const Match m = filter.matches(spell);
         if (m == Match::Unknown) {
             return std::nullopt;
@@ -147,9 +171,7 @@ bool TurnHistory::noWarpCast() const
     return true;
 }
 
-std::optional<int> TurnHistory::countSacrifices(const ValidSelector &selector,
-                                                int viewerId,
-                                                SacrificeScope scope) const
+std::optional<int> TurnHistory::countSacrifices(const ValidSelector &selector, int viewerId, SacrificeScope scope) const
 {
     int total = 0;
     bool unknown = false;

@@ -241,6 +241,13 @@ struct CardFacts
     /// summoning sick). controlledSinceTurnKnown is false where the server does not read that flag.
     bool controlledSinceTurnKnown = false;
     bool controlledSinceTurnStart = false;
+    /// Q1b: `CastSaSource` / `CastSaSource$CardManaCost`: the card is the source of the resolving spell or ability
+    /// (the plain form), or its mana cost is the source's (the `$CardManaCost` form). Each Known flag is set only where
+    /// the caller could compare the card with the source; else the property is unanswerable.
+    bool castSaSourceKnown = false;
+    bool castSaSource = false;
+    bool castSaSourceManaCostKnown = false;
+    bool castSaSourceManaCost = false;
     /// ATTACKED-THIS-TURN: `attackedThisTurn`: the card was declared as an attacker this turn (read from
     /// TurnHistory::attackedPlayersBySource). attackedKnown is false where the history is not read.
     bool attackedKnown = false;
@@ -329,6 +336,20 @@ struct CardFacts
     NameRef triggeredCardNames;
     CreatureTypeRef targetedTypeRef;
     CreatureTypeRef triggeredCardTypeRef;
+    /// Q1b: one reference set for the shares-<Attr> properties (`sharesCardTypeWith Remembered`, ...): the names
+    /// and types of the cards the reference holds. Both stay unknown when the resolve did not supply it, so the
+    /// property answers Unknown rather than matching everything.
+    struct CardSetRef
+    {
+        NameRef names;
+        CreatureTypeRef types;
+    };
+    CardSetRef rememberedRef;        ///< `Remembered` (cards an earlier link of this resolve remembered)
+    CardSetRef sacrificedRef;        ///< `Sacrificed` (cards the ability's own cost sacrificed)
+    CardSetRef exiledRef;            ///< `Exiled` (cards an earlier link of this resolve exiled)
+    CardSetRef discardedRef;         ///< `Discarded` (cards the ability's own cost discarded)
+    CardSetRef triggeredCardsRef;    ///< `TriggeredCards` (every object of the offered trigger)
+    CardSetRef triggeredAttackerRef; ///< `TriggeredAttacker` / `TriggeredAttackerLKICopy`
     /// `SharesColorWith` references: bare / `Self`, `Enchanted` / `Equipped`, `ChosenCard`, `Imprinted`, `Targeted`
     /// and `TriggeredCard` / `TriggeredCardLKICopy`.
     ColorRef sourceColorRef;

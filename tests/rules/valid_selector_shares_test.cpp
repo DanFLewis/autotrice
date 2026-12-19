@@ -4,6 +4,8 @@
 #include <gtest/gtest.h>
 #include <libcockatrice/rules/card_script.h>
 #include <libcockatrice/rules/script_support.h>
+#include <libcockatrice/rules/trigger_spellcast.h>
+#include <libcockatrice/rules/turn_history.h>
 #include <libcockatrice/rules/valid_selector.h>
 
 using namespace rules;
@@ -57,14 +59,22 @@ TEST(ValidSelectorSharesTest, SupportedAndUnsupportedForms)
                             "Card.sharesNameWith Graveyard",
                             "Card.sharesNameWith Battlefield",
                             "Card.sharesNameWith NonToken",
+                            "Card.sharesCardTypeWith Remembered",
+                            "Card.sharesCardTypeWith TriggeredCards",
+                            "Card.sharesCardTypeWith Sacrificed",
+                            "Card.sharesCardTypeWith Exiled",
+                            "Card.sharesCardTypeWith Discarded",
+                            "Card.sharesCardTypeWith TriggeredAttacker",
+                            "Card.sharesCardTypeWith TriggeredAttackerLKICopy",
+                            "Card.sharesCardTypeWith",
+                            "Creature.sharesCreatureTypeWith Remembered",
                             "Enchantment.YouCtrl+doesNotShareNameWith OtherYourBattlefield",
                             "Room.doesNotShareNameWith Room.YouCtrl"}) {
         const ValidSelector parsed = ValidSelector::parse(QString::fromLatin1(sel));
         EXPECT_TRUE(parsed.isSupported()) << sel << " -> " << parsed.unsupported.join(", ").toStdString();
     }
 
-    for (const char *sel : {"Card.sharesNameWith Remembered", "Creature.sharesCreatureTypeWith TriggeredAttacker",
-                            "Creature.sharesCreatureTypeWith Sacrificed", "Creature.sharesCreatureTypeWithAll Tapped",
+    for (const char *sel : {"Card.sharesNameWith MostProminentColor", "Creature.sharesCreatureTypeWithAll Tapped",
                             "Card.sharesNameWith Bogus"}) {
         EXPECT_FALSE(ValidSelector::parse(QString::fromLatin1(sel)).isSupported()) << sel;
     }
@@ -255,4 +265,128 @@ TEST(ValidSelectorSharesTest, TriggerObjectProperties)
     EXPECT_EQ(ValidSelector::parse(QStringLiteral("Card.!TriggeredTarget")).matches(card), Match::Yes);
     card.triggeredTargetObject.isObject = true;
     EXPECT_EQ(ValidSelector::parse(QStringLiteral("Card.!TriggeredTarget")).matches(card), Match::No);
+}
+
+TEST(ValidSelectorSharesTest, ResolveMemoryRefsReadTheirOwnSets)
+{
+    // Every reference has its own set: none falls back to another ref, and an unsupplied one is Unknown.
+    const QList<QPair<QString, CardFacts::CardSetRef CardFacts::*>> refs = {
+        {QStringLiteral("Remembered"), &CardFacts::rememberedRef},
+        {QStringLiteral("Sacrificed"), &CardFacts::sacrificedRef},
+        {QStringLiteral("Exiled"), &CardFacts::exiledRef},
+        {QStringLiteral("Discarded"), &CardFacts::discardedRef},
+        {QStringLiteral("TriggeredCards"), &CardFacts::triggeredCardsRef},
+        {QStringLiteral("TriggeredAttacker"), &CardFacts::triggeredAttackerRef},
+        {QStringLiteral("TriggeredAttackerLKICopy"), &CardFacts::triggeredAttackerRef},
+    };
+    for (const auto &[word, field] : refs) {
+        CardFacts f = makeCard(QStringLiteral("Test Bear"), {"Creature", "Bear"});
+        const ValidSelector cardType = ValidSelector::parse(QStringLiteral("Card.sharesCardTypeWith ") + word);
+        ASSERT_TRUE(cardType.isSupported()) << word.toStdString();
+        EXPECT_EQ(cardType.matches(f), Match::Unknown) << word.toStdString();
+        (f.*field).types.known = true;
+        (f.*field).types.types = {"Artifact"};
+        EXPECT_EQ(cardType.matches(f), Match::No) << word.toStdString();
+        (f.*field).types.types = {"Creature"};
+        EXPECT_EQ(cardType.matches(f), Match::Yes) << word.toStdString();
+    }
+
+    // The name and creature-type forms read the same sets; the generic `!` follows.
+    CardFacts bear = makeCard(QStringLiteral("Test Bear"), {"Creature", "Bear"});
+    const ValidSelector name = ValidSelector::parse(QStringLiteral("Card.sharesNameWith Remembered"));
+    const ValidSelector creature = ValidSelector::parse(QStringLiteral("Card.sharesCreatureTypeWith Remembered"));
+    const ValidSelector negated = ValidSelector::parse(QStringLiteral("Card.!sharesCardTypeWith Remembered"));
+    ASSERT_TRUE(name.isSupported());
+    ASSERT_TRUE(creature.isSupported());
+    ASSERT_TRUE(negated.isSupported());
+    EXPECT_EQ(negated.matches(bear), Match::Unknown);
+    bear.rememberedRef.names.known = true;
+    bear.rememberedRef.names.names = {QStringLiteral("Other")};
+    bear.rememberedRef.types.known = true;
+    bear.rememberedRef.types.types = {"Enchantment", "Bear"};
+    EXPECT_EQ(name.matches(bear), Match::No);
+    // An Enchantment's Bear is not a creature subtype: only Creature/Kindred cards have them.
+    EXPECT_EQ(creature.matches(bear), Match::No);
+    EXPECT_EQ(negated.matches(bear), Match::Yes);
+    bear.rememberedRef.types.types = {"Creature", "Bear"};
+    EXPECT_EQ(creature.matches(bear), Match::Yes);
+    bear.rememberedRef.names.names = {QStringLiteral("Test Bear")};
+    EXPECT_EQ(name.matches(bear), Match::Yes);
+
+    // A bare `sharesCardTypeWith` is Self, like the other shares forms.
+    CardFacts self = makeCard(QStringLiteral("Test Bear"), {"Creature", "Bear"});
+    self.sourceTypeRef.known = true;
+    self.sourceTypeRef.types = {"Creature"};
+    EXPECT_EQ(ValidSelector::parse(QStringLiteral("Card.sharesCardTypeWith")).matches(self), Match::Yes);
+}
+
+TEST(ValidSelectorSharesTest, CastSaSource)
+{
+    for (const char *sel : {"Card.CastSaSource", "Card.!CastSaSource", "Card.CastSaSource$CardManaCost",
+                            "Card.!CastSaSource$CardManaCost"}) {
+        const ValidSelector parsed = ValidSelector::parse(QString::fromLatin1(sel));
+        EXPECT_TRUE(parsed.isSupported()) << sel << " -> " << parsed.unsupported.join(", ").toStdString();
+    }
+
+    CardFacts f = makeCard(QStringLiteral("Test Bear"), {"Creature"});
+    const ValidSelector plain = ValidSelector::parse(QStringLiteral("Card.CastSaSource"));
+    const ValidSelector negated = ValidSelector::parse(QStringLiteral("Card.!CastSaSource"));
+    // No source to compare with: Unknown, never a match.
+    EXPECT_EQ(plain.matches(f), Match::Unknown);
+    EXPECT_EQ(negated.matches(f), Match::Unknown);
+    f.castSaSourceKnown = true;
+    f.castSaSource = true;
+    EXPECT_EQ(plain.matches(f), Match::Yes);
+    EXPECT_EQ(negated.matches(f), Match::No);
+    f.castSaSource = false;
+    EXPECT_EQ(plain.matches(f), Match::No);
+    EXPECT_EQ(negated.matches(f), Match::Yes);
+
+    const ValidSelector byCost = ValidSelector::parse(QStringLiteral("Card.CastSaSource$CardManaCost"));
+    EXPECT_EQ(byCost.matches(f), Match::Unknown);
+    f.castSaSourceManaCostKnown = true;
+    f.castSaSourceManaCost = true;
+    EXPECT_EQ(byCost.matches(f), Match::Yes);
+    f.castSaSourceManaCost = false;
+    EXPECT_EQ(byCost.matches(f), Match::No);
+}
+
+TEST(ValidSelectorSharesTest, ThisTurnCastCastSaSourceCountsOtherSpells)
+{
+    TurnHistory history;
+    TurnCast first;
+    first.casterId = 7;
+    first.card = 100;
+    first.spell.card.nameKnown = true;
+    first.spell.card.name = QStringLiteral("First");
+    first.spell.card.manaCostKnown = true;
+    first.spell.card.manaCost = QStringLiteral("1 R");
+    history.addCast(first);
+    TurnCast second = first;
+    second.card = 200;
+    second.spell.card.name = QStringLiteral("Second");
+    second.spell.card.manaCost = QStringLiteral("2 G");
+    history.addCast(second);
+
+    const SpellFilter filter = SpellFilter::parse(QStringLiteral("Card.!CastSaSource"));
+    ASSERT_TRUE(filter.isSupported());
+    // Source is the second cast: only the first is another spell.
+    EXPECT_EQ(history.countCasts(filter, 7, quintptr(200)), std::optional<int>(1));
+    // Source is the first cast: only the second counts.
+    EXPECT_EQ(history.countCasts(filter, 7, quintptr(100)), std::optional<int>(1));
+    // Source unknown: the reference is unanswerable, so the amount is too.
+    EXPECT_EQ(history.countCasts(filter, 7), std::nullopt);
+
+    // The `$CardManaCost` form compares costs instead of identity; the source's cost comes from its own cast entry.
+    const SpellFilter byCost = SpellFilter::parse(QStringLiteral("Card.!CastSaSource$CardManaCost"));
+    ASSERT_TRUE(byCost.isSupported());
+    EXPECT_EQ(history.countCasts(byCost, 7, quintptr(200)), std::optional<int>(1));
+    // A cast whose card identity was not recorded falls back to the cost comparison: same cost as the source, so the
+    // `$CardManaCost` form still answers while the identity form cannot.
+    TurnCast anonymous = first;
+    anonymous.card = 0;
+    anonymous.spell.card.manaCost = QStringLiteral("2 G");
+    history.addCast(anonymous);
+    EXPECT_EQ(history.countCasts(byCost, 7, quintptr(200)), std::optional<int>(1));
+    EXPECT_EQ(history.countCasts(filter, 7, quintptr(200)), std::nullopt);
 }

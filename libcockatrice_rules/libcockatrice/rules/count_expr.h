@@ -228,6 +228,9 @@ struct BoardView
     /// The source permanent's identity and zone-change count while it is on a battlefield, for the history counts
     /// about it (`Count$TotalDamageDoneByThisTurn`, `Count$CountersAddedThisTurn ... Card.Self`); unset otherwise.
     std::optional<QPair<quintptr, int>> sourceKey;
+    /// The source card's identity (a permanent or a spell), for `CastSaSource` in `Count$ThisTurnCast_...`; unset when
+    /// the source isn't a card.
+    std::optional<quintptr> sourceIdentity;
     int viewerId = -1;
     QList<int> opponentIds;
     /// The highest life total among players still in the game, and how many share it (`PlayerCountPlayers$

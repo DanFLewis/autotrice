@@ -363,12 +363,42 @@ bool parseSharesProp(const QString &prop, SharesKind &kind, QString &ref)
 {
     kind = SharesKind::None;
     ref.clear();
-    static const QSet<QString> nameRefs = {"Self",          "Enchanted",           "Equipped",  "YourGraveyard",
-                                           "Graveyard",     "Battlefield",         "NonToken",  "OtherYourBattlefield",
-                                           "Room.YouCtrl",  "ChosenCard",          "Imprinted", "Targeted",
-                                           "TriggeredCard", "TriggeredCardLKICopy"};
-    static const QSet<QString> typeRefs = {"Self",      "Enchanted", "Equipped",      "ChosenCard",
-                                           "Imprinted", "Targeted",  "TriggeredCard", "TriggeredCardLKICopy"};
+    static const QSet<QString> nameRefs = {"Self",
+                                           "Enchanted",
+                                           "Equipped",
+                                           "YourGraveyard",
+                                           "Graveyard",
+                                           "Battlefield",
+                                           "NonToken",
+                                           "OtherYourBattlefield",
+                                           "Room.YouCtrl",
+                                           "ChosenCard",
+                                           "Imprinted",
+                                           "Targeted",
+                                           "TriggeredCard",
+                                           "TriggeredCardLKICopy",
+                                           "TriggeredAttacker",
+                                           "TriggeredAttackerLKICopy",
+                                           "TriggeredCards",
+                                           "Remembered",
+                                           "Sacrificed",
+                                           "Exiled",
+                                           "Discarded"};
+    static const QSet<QString> typeRefs = {"Self",
+                                           "Enchanted",
+                                           "Equipped",
+                                           "ChosenCard",
+                                           "Imprinted",
+                                           "Targeted",
+                                           "TriggeredCard",
+                                           "TriggeredCardLKICopy",
+                                           "TriggeredAttacker",
+                                           "TriggeredAttackerLKICopy",
+                                           "TriggeredCards",
+                                           "Remembered",
+                                           "Sacrificed",
+                                           "Exiled",
+                                           "Discarded"};
     // `sameName` is the card having the same name as the source: the bare `sharesNameWith` (Self) test.
     if (prop == QLatin1String("sharesNameWith") || prop == QLatin1String("sameName")) {
         kind = SharesKind::SharesName;
@@ -407,6 +437,11 @@ bool parseSharesProp(const QString &prop, SharesKind &kind, QString &ref)
             return false;
         }
         kind = SharesKind::SharesCreatureType;
+        return true;
+    }
+    if (prop == QLatin1String("sharesCardTypeWith")) {
+        kind = SharesKind::SharesCardType;
+        ref = QStringLiteral("Self");
         return true;
     }
     if (prop.startsWith(QLatin1String("sharesCardTypeWith "))) {
@@ -548,6 +583,24 @@ const CardFacts::NameRef *nameRefFor(const CardFacts &card, const QString &ref)
     if (ref == QLatin1String("TriggeredCard") || ref == QLatin1String("TriggeredCardLKICopy")) {
         return &card.triggeredCardNames;
     }
+    if (ref == QLatin1String("TriggeredAttacker") || ref == QLatin1String("TriggeredAttackerLKICopy")) {
+        return &card.triggeredAttackerRef.names;
+    }
+    if (ref == QLatin1String("TriggeredCards")) {
+        return &card.triggeredCardsRef.names;
+    }
+    if (ref == QLatin1String("Remembered")) {
+        return &card.rememberedRef.names;
+    }
+    if (ref == QLatin1String("Sacrificed")) {
+        return &card.sacrificedRef.names;
+    }
+    if (ref == QLatin1String("Exiled")) {
+        return &card.exiledRef.names;
+    }
+    if (ref == QLatin1String("Discarded")) {
+        return &card.discardedRef.names;
+    }
     return nullptr;
 }
 
@@ -628,6 +681,24 @@ const CardFacts::CreatureTypeRef *typeRefFor(const CardFacts &card, const QStrin
     }
     if (ref == QLatin1String("TriggeredCard") || ref == QLatin1String("TriggeredCardLKICopy")) {
         return &card.triggeredCardTypeRef;
+    }
+    if (ref == QLatin1String("TriggeredAttacker") || ref == QLatin1String("TriggeredAttackerLKICopy")) {
+        return &card.triggeredAttackerRef.types;
+    }
+    if (ref == QLatin1String("TriggeredCards")) {
+        return &card.triggeredCardsRef.types;
+    }
+    if (ref == QLatin1String("Remembered")) {
+        return &card.rememberedRef.types;
+    }
+    if (ref == QLatin1String("Sacrificed")) {
+        return &card.sacrificedRef.types;
+    }
+    if (ref == QLatin1String("Exiled")) {
+        return &card.exiledRef.types;
+    }
+    if (ref == QLatin1String("Discarded")) {
+        return &card.discardedRef.types;
     }
     return nullptr;
 }
@@ -990,6 +1061,8 @@ ValidSelector ValidSelector::parse(const QString &text,
     // VALID-SELECTOR-EXT: card-state properties the server reads from the card's facts.
     static const QSet<QString> stateProps = {"wasDealtDamageThisTurn",
                                              "firstTurnControlled",
+                                             "CastSaSource",
+                                             "CastSaSource$CardManaCost",
                                              "isDamaged",
                                              "!isDamaged",
                                              "IsRingbearer",
@@ -1242,6 +1315,13 @@ static Match matchProp(const QString &prop, const CardFacts &card, const std::op
             m = !card.controlledSinceTurnKnown  ? Match::Unknown
                 : card.controlledSinceTurnStart ? Match::Yes
                                                 : Match::No;
+        } else if (prop == QLatin1String("CastSaSource") || prop == QLatin1String("CastSaSource$CardManaCost")) {
+            // Q1b: the card is the resolving source itself, or (the `$CardManaCost` form) costs what it costs. Only
+            // a caller that compared the card with the source can answer; elsewhere it is Unknown, never "every".
+            const bool byCost = prop.endsWith(QLatin1String("$CardManaCost"));
+            const bool known = byCost ? card.castSaSourceManaCostKnown : card.castSaSourceKnown;
+            const bool holds = byCost ? card.castSaSourceManaCost : card.castSaSource;
+            m = !known ? Match::Unknown : holds ? Match::Yes : Match::No;
         } else if (prop == QLatin1String("attackedThisTurn") || prop == QLatin1String("!attackedThisTurn")) {
             m = !card.attackedKnown                                                      ? Match::Unknown
                 : (card.attackedThisTurn == (prop == QLatin1String("attackedThisTurn"))) ? Match::Yes

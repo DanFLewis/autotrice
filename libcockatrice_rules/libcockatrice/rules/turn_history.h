@@ -17,8 +17,8 @@ namespace rules
 /// A card that changed zones this turn, as it was when it left (last-known facts).
 struct TurnMove
 {
-    QString from; ///< the zone name left (`table`, `grave`, `hand`, ...)
-    QString to;   ///< the zone name entered
+    QString from;          ///< the zone name left (`table`, `grave`, `hand`, ...)
+    QString to;            ///< the zone name entered
     int controllerId = -1; ///< who controlled it on the battlefield side of the move, or the owner otherwise
     int ownerId = -1;      ///< -1 when not known
     CardFacts facts;       ///< typesKnown is false when the card was hidden (a face-down card, a hand or library move)
@@ -34,6 +34,8 @@ struct TurnCast
 {
     int casterId = -1;
     SpellFacts spell;
+    /// The cast card's identity (only compared, never followed), for `CastSaSource`; 0 when not recorded.
+    quintptr card = 0;
 };
 
 /// A permanent sacrificed this turn, as it was when sacrificed (last-known facts).
@@ -172,15 +174,19 @@ struct TurnHistory
 
     /// Moves into zone @p to (and out of @p from unless it is empty) whose card matches @p selector, as seen by
     /// @p viewerId; nullopt when a move's card could not be judged or entries were dropped.
-    [[nodiscard]] std::optional<int> countMoves(const QString &to, const QString &from, const ValidSelector &selector,
-                                                int viewerId) const;
+    [[nodiscard]] std::optional<int>
+    countMoves(const QString &to, const QString &from, const ValidSelector &selector, int viewerId) const;
     /// Whether any such move happened: true as soon as one matches, nullopt when none did but one could not be judged.
-    [[nodiscard]] std::optional<bool> anyMove(const QString &to, const QString &from, const ValidSelector &selector,
-                                              int viewerId) const;
-    /// Spells cast by anyone this turn that match @p filter as seen by @p viewerId.
-    [[nodiscard]] std::optional<int> countCasts(const SpellFilter &filter, int viewerId) const;
-    /// True when no spell cast this turn could have been warped: every cast card's printed keywords are known and none is
-    /// Warp, and no cast was dropped. False when one may have been (the server does not record the cost a spell was cast with).
+    [[nodiscard]] std::optional<bool>
+    anyMove(const QString &to, const QString &from, const ValidSelector &selector, int viewerId) const;
+    /// Spells cast by anyone this turn that match @p filter as seen by @p viewerId. @p sourceCard, the resolving
+    /// source's identity, answers `CastSaSource` for each cast entry (its mana cost is read from the source's own
+    /// entry for the `$CardManaCost` form).
+    [[nodiscard]] std::optional<int>
+    countCasts(const SpellFilter &filter, int viewerId, std::optional<quintptr> sourceCard = std::nullopt) const;
+    /// True when no spell cast this turn could have been warped: every cast card's printed keywords are known and none
+    /// is Warp, and no cast was dropped. False when one may have been (the server does not record the cost a spell was
+    /// cast with).
     [[nodiscard]] bool noWarpCast() const;
     /// Permanents sacrificed this turn (filtered by @p scope relative to @p viewerId) matching @p selector;
     /// nullopt when an in-scope sacrifice could not be judged or entries were dropped.

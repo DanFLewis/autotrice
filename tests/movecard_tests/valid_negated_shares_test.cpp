@@ -23,8 +23,11 @@
 #include <libcockatrice/protocol/pb/command_create_arrow.pb.h>
 #include <libcockatrice/protocol/pb/command_deck_select.pb.h>
 #include <libcockatrice/protocol/pb/command_move_card.pb.h>
+#include <libcockatrice/protocol/pb/command_pay_cost.pb.h>
 #include <libcockatrice/protocol/pb/command_resolve_card.pb.h>
+#include <libcockatrice/protocol/pb/command_set_active_phase.pb.h>
 #include <libcockatrice/protocol/pb/command_undo_resolve.pb.h>
+#include <libcockatrice/protocol/pb/event_game_log_notice.pb.h>
 #include <libcockatrice/protocol/pb/game_commands.pb.h>
 #include <libcockatrice/protocol/pb/game_event_container.pb.h>
 #include <libcockatrice/protocol/pb/response.pb.h>
@@ -90,6 +93,21 @@ public:
 
 const char *kScripts[][2] = {
     {"bear", "Name:Test Bear\nManaCost:1 G\nTypes:Creature Bear\nPT:2/2\n"},
+    {"free_bear", "Name:Test Free Bear\nManaCost:no cost\nTypes:Creature Bear\nPT:2/2\n"},
+    {"trinket", "Name:Test Trinket\nManaCost:1\nTypes:Artifact\n"},
+    // Q1b: `Remembered`: the milled card is remembered, and the next link destroys the creatures sharing a card
+    // type with it.
+    {"remember_smash", "Name:Test Remember Smash\nManaCost:1\nTypes:Sorcery\n"
+                       "A:SP$ Mill | NumCards$ 1 | Defined$ You | RememberMilled$ True | SubAbility$ DBSmash\n"
+                       "SVar:DBSmash:DB$ DestroyAll | ValidCards$ Creature.sharesCardTypeWith Remembered\n"},
+    // Q1b: `TriggeredCards`: the entering creature's types, so only creatures sharing a creature type with it die.
+    {"type_shrine", "Name:Test Type Shrine\nManaCost:1\nTypes:Artifact\n"
+                    "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Creature.YouCtrl | "
+                    "TriggerZones$ Battlefield | Execute$ TrigSmash\n"
+                    "SVar:TrigSmash:DB$ DestroyAll | ValidCards$ Creature.sharesCreatureTypeWith TriggeredCards\n"},
+    // Q1b: `CastSaSource`: X counts this turn's other casts, i.e. all of them but the resolving spell itself.
+    {"cast_counter", "Name:Test Cast Counter\nManaCost:no cost\nTypes:Instant\n"
+                     "A:SP$ Draw | NumCards$ X\nSVar:X:Count$ThisTurnCast_Card.!CastSaSource\n"},
     // Q1b: `TriggeredCard` names the event's card, so only the entering bear is tapped.
     {"trigger_tapper",
      "Name:Test Trigger Tapper\nManaCost:2\nTypes:Artifact\n"
@@ -130,6 +148,12 @@ std::string makeDeck()
         deck.addCard("Test Zombie", "main");
     }
     deck.addCard("Test Herder", "main");
+    deck.addCard("Test Trinket", "main");
+    deck.addCard("Test Trinket", "main");
+    deck.addCard("Test Remember Smash", "main");
+    deck.addCard("Test Type Shrine", "main");
+    deck.addCard("Test Cast Counter", "main");
+    deck.addCard("Test Free Bear", "main");
     return deck.writeToString_Native().toStdString();
 }
 
@@ -144,6 +168,7 @@ protected:
     Server_Game *game = nullptr;
     Server_Player *players[3] = {};
     ResponseContainer rc{0};
+    QString lastNotice; ///< the last game-log notice of a command, for why a resolve refused
 
     void SetUp() override
     {
@@ -241,6 +266,13 @@ protected:
     {
         GameEventStorage ges;
         const Response::ResponseCode response = player->processGameCommand(command, rc, ges);
+        lastNotice.clear();
+        for (const auto *item : ges.getGameEventList()) {
+            const GameEvent &event = item->getGameEvent();
+            if (event.HasExtension(Event_GameLogNotice::ext)) {
+                lastNotice = QString::fromStdString(event.GetExtension(Event_GameLogNotice::ext).reason());
+            }
+        }
         ges.sendToGame(game);
         return response;
     }
@@ -264,6 +296,27 @@ protected:
         GameCommand command;
         command.MutableExtension(Command_ResolveCard::ext)->set_card_id(card->getId());
         return send(player, command);
+    }
+
+    /// Casts @p card from its owner's hand and pays its cost (a "no cost" card needs no mana).
+    Response::ResponseCode cast(Server_Player *player, Server_Card *card)
+    {
+        GameCommand move;
+        auto *cmd = move.MutableExtension(Command_MoveCard::ext);
+        cmd->set_start_player_id(player->getPlayerId());
+        cmd->set_start_zone(ZoneNames::HAND);
+        cmd->set_target_player_id(player->getPlayerId());
+        cmd->set_target_zone(ZoneNames::STACK);
+        cmd->set_x(0);
+        cmd->set_y(0);
+        cmd->mutable_cards_to_move()->add_card()->set_card_id(card->getId());
+        const Response::ResponseCode moved = send(player, move);
+        if (moved != Response::RespOk) {
+            return moved;
+        }
+        GameCommand pay;
+        pay.MutableExtension(Command_PayCost::ext)->set_card_id(card->getId());
+        return send(player, pay);
     }
 
     /// @p player draws an arrow from @p spell on the stack to @p target, a card or a player.
@@ -412,6 +465,61 @@ TEST_F(ValidNegatedSharesTest, ZombiesThatEnteredThisTurnCountForX)
 
     // ThisTurnEntered_Battlefield_Zombie.YouCtrl+!TriggeredCard is one: the earlier Zombie, not the entering one.
     EXPECT_EQ(entering->getCounter(entering->counterIdForType(QStringLiteral("P1P1"))), 1);
+}
+
+TEST_F(ValidNegatedSharesTest, RememberedRefNamesTheEarlierLinksCard)
+{
+    startGame();
+    Server_Card *onTable = put(players[0], "Test Bear");
+    Server_Card *artifact = put(players[0], "Test Trinket");
+    ASSERT_TRUE(onTable && artifact);
+    Server_Card *spell = put(players[0], "Test Remember Smash", ZoneNames::STACK);
+    ASSERT_NE(spell, nullptr);
+    ASSERT_EQ(resolveCmd(players[0], spell), Response::RespOk) << lastNotice.toStdString();
+
+    // The milled card is a Creature: the creature on the battlefield dies, the artifact does not.
+    EXPECT_TRUE(zone(players[0], ZoneNames::GRAVE)->getCards().contains(onTable));
+    EXPECT_TRUE(zone(players[0], ZoneNames::TABLE)->getCards().contains(artifact));
+}
+
+TEST_F(ValidNegatedSharesTest, TriggeredCardsRefNamesTheTriggersObjects)
+{
+    startGame();
+    ASSERT_NE(put(players[0], "Test Type Shrine"), nullptr);
+    Server_Card *bystander = put(players[0], "Test Bear");
+    Server_Card *zombie = put(players[0], "Test Zombie");
+    ASSERT_TRUE(bystander && zombie);
+    game->takeTriggerEvents(); // the setup moves are not the trigger under test
+
+    Server_Card *entering = put(players[0], "Test Bear", ZoneNames::HAND);
+    ASSERT_NE(entering, nullptr);
+    ASSERT_EQ(moveCmd(players[0], entering, ZoneNames::HAND, ZoneNames::TABLE), Response::RespOk);
+    ASSERT_EQ(triggerOffers(players[0]).size(), 1);
+    ASSERT_EQ(resolveCmd(players[0], triggerOffers(players[0]).first()), Response::RespOk);
+
+    // Every Bear shares a creature type with the entering Bear; the Zombie does not.
+    const QList<Server_Card *> grave = zone(players[0], ZoneNames::GRAVE)->getCards();
+    EXPECT_TRUE(grave.contains(bystander));
+    EXPECT_TRUE(grave.contains(entering));
+    EXPECT_FALSE(grave.contains(zombie));
+}
+
+TEST_F(ValidNegatedSharesTest, CastSaSourceExcludesTheResolvingSpellFromCastCounts)
+{
+    startGame();
+    GameCommand phase;
+    phase.MutableExtension(Command_SetActivePhase::ext)->set_phase(3);
+    ASSERT_EQ(send(players[0], phase), Response::RespOk);
+    Server_Card *bear = put(players[0], "Test Free Bear", ZoneNames::HAND);
+    Server_Card *counter = put(players[0], "Test Cast Counter", ZoneNames::HAND);
+    ASSERT_TRUE(bear && counter);
+    const int handBefore = zone(players[0], ZoneNames::HAND)->getCards().size();
+    ASSERT_EQ(cast(players[0], bear), Response::RespOk);
+    ASSERT_EQ(cast(players[0], counter), Response::RespOk);
+    ASSERT_EQ(resolveCmd(players[0], counter), Response::RespOk);
+
+    // Two spells were cast this turn and the counter drew one card: only the Bear is an "other" cast.
+    EXPECT_EQ(zone(players[0], ZoneNames::HAND)->getCards().size(), handBefore - 1);
 }
 
 } // namespace

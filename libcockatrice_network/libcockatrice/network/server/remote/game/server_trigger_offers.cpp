@@ -1038,6 +1038,15 @@ void offerTriggers(Server_Game *game,
                 // CS7: two permissions covering the cast leave the answer Unknown for each of them (CR 601.2: the
                 // player picks); `castSources` lists them, so a watcher not in it is a plain No.
                 setThroughSource(context.spell, subject, castSources, watcher.card.data());
+                // Q1b: `CastSaSource`: the cast card is the watcher itself (an Otter spell that is Alania), or costs
+                // what the watcher costs (`$CardManaCost`). Only a watcher card can be compared; else it is Unknown.
+                context.spell.card.castSaSourceKnown = subject != nullptr && watcher.card != nullptr;
+                context.spell.card.castSaSource =
+                    context.spell.card.castSaSourceKnown && subject == watcher.card.data();
+                context.spell.card.castSaSourceManaCostKnown =
+                    context.spell.card.manaCostKnown && prep.face != nullptr && !prep.face->manaCost.isEmpty();
+                context.spell.card.castSaSourceManaCost =
+                    context.spell.card.castSaSourceManaCostKnown && context.spell.card.manaCost == prep.face->manaCost;
                 // CS8: `ManaFromCard.StrictlySelf` asks about the watcher's own permanent.
                 context.spell.hostKnown = watcher.card && watcher.effectId < 0;
                 context.spell.hostId = watcher.card ? watcher.card->getId() : -1;

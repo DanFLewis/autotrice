@@ -5882,6 +5882,42 @@ QString runResolveSegment(SegmentContext &seg,
     RememberedCards remembered = seg.remembered; // planning-time / segment-local; serialized by ID across pauses
     handlerContext.remembered = &remembered;
     rememberedForPlayers = &remembered;
+    // Q1b: the resolve's memory for `shares...With Remembered|Sacrificed|Discarded|TriggeredCards|TriggeredAttacker`.
+    // The scope turns off the facts fast path, so it is opened only when the chain can name one of those references
+    // (the lists are held by pointer and grow as links are planned, so factsOf reads them live).
+    const auto usesResolveRefs = [&]() {
+        static const char *const words[] = {"Remembered", "Sacrificed",     "Discarded",
+                                            "Exiled",     "TriggeredCards", "TriggeredAttacker"};
+        const auto namesOne = [](const QString &text) {
+            for (const char *word : words) {
+                if (text.contains(QLatin1String(word))) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        for (auto it = face.svars.cbegin(); it != face.svars.cend(); ++it) {
+            if (namesOne(it.value())) {
+                return true;
+            }
+        }
+        for (const rules::ScriptAbility &link : supportedLinks) {
+            for (const auto &param : link.params) {
+                if (namesOne(param.second)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    const auto &paidSacrificed = card->getPaidSacrificed();
+    const auto &paidDiscarded = card->getPaidDiscarded();
+    std::optional<serverrules::RefCardsScope> sharesRefs;
+    if (paidSacrificed || paidDiscarded || usesResolveRefs()) {
+        sharesRefs.emplace(nullptr, false, nullptr, false, &remembered.cards,
+                           paidSacrificed ? &*paidSacrificed : nullptr, paidDiscarded ? &*paidDiscarded : nullptr,
+                           nullptr);
+    }
     handlerContext.chosenPlayer = chosenPlayer;
     handlerContext.targetedController = targetedController;
     handlerContext.targetedOwner = targetedOwner;

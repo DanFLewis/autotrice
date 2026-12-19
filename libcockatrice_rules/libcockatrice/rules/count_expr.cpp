@@ -1533,7 +1533,7 @@ std::optional<int> evaluateNode(const Node &node, const BoardView &board)
         case Node::HistoryCast:
             if (board.turnHistory) {
                 if (!node.castByTriggeredPlayer) {
-                    value = board.turnHistory->countCasts(node.spellFilter, board.viewerId);
+                    value = board.turnHistory->countCasts(node.spellFilter, board.viewerId, board.sourceIdentity);
                 } else if (board.triggeredPlayerId) {
                     TurnHistory theirs;
                     theirs.castsTruncated = board.turnHistory->castsTruncated;
@@ -1542,7 +1542,7 @@ std::optional<int> evaluateNode(const Node &node, const BoardView &board)
                             theirs.casts.append(cast);
                         }
                     }
-                    value = theirs.countCasts(node.spellFilter, board.viewerId);
+                    value = theirs.countCasts(node.spellFilter, board.viewerId, board.sourceIdentity);
                 }
             }
             break;

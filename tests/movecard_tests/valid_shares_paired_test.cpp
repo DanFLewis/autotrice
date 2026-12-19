@@ -339,6 +339,76 @@ TEST_F(ValidSharesPairedTest, SharesWithTargetedAndTriggeredCardReadTheScope)
     EXPECT_EQ(name.matches(serverrules::factsOf(lib, bear, true)), rules::Match::Unknown);
 }
 
+TEST_F(ValidSharesPairedTest, SharesWithResolveMemoryAndTriggeredObjects)
+{
+    startGame();
+    Server_Card *bear = put(players[0], "Test Bear");
+    Server_Card *cub = put(players[0], "Test Cub");
+    Server_Card *wolf = put(players[0], "Test Wolf");
+    Server_Card *wolf2 = put(players[0], "Test Wolf");
+    ASSERT_TRUE(bear && cub && wolf && wolf2);
+    const rules::CardScriptLibrary &lib = server.library;
+
+    const rules::ValidSelector rememberedType =
+        rules::ValidSelector::parse("Creature.sharesCreatureTypeWith Remembered");
+    const rules::ValidSelector rememberedName = rules::ValidSelector::parse("Creature.sharesNameWith Remembered");
+    const rules::ValidSelector negatedRemembered =
+        rules::ValidSelector::parse("Creature.!sharesCreatureTypeWith Remembered");
+    ASSERT_TRUE(rememberedType.isSupported());
+    ASSERT_TRUE(rememberedName.isSupported());
+    ASSERT_TRUE(negatedRemembered.isSupported());
+
+    QList<Server_Card *> rememberedCards;
+    // No scope: the reference is not supplied, so the answer is Unknown (the ability stays manual).
+    EXPECT_EQ(rememberedType.matches(serverrules::factsOf(lib, cub, true)), rules::Match::Unknown);
+    {
+        rememberedCards.append(wolf);
+        serverrules::RefCardsScope scope(nullptr, false, nullptr, false, &rememberedCards);
+        EXPECT_EQ(rememberedType.matches(serverrules::factsOf(lib, wolf, true)), rules::Match::Yes);
+        EXPECT_EQ(rememberedType.matches(serverrules::factsOf(lib, cub, true)), rules::Match::No);
+        EXPECT_EQ(negatedRemembered.matches(serverrules::factsOf(lib, cub, true)), rules::Match::Yes);
+        EXPECT_EQ(rememberedName.matches(serverrules::factsOf(lib, wolf, true)), rules::Match::Yes);
+        // The list is live: a card a later link remembers joins the reference.
+        rememberedCards.append(wolf2);
+        EXPECT_EQ(rememberedType.matches(serverrules::factsOf(lib, wolf2, true)), rules::Match::Yes);
+    }
+    EXPECT_EQ(rememberedType.matches(serverrules::factsOf(lib, wolf, true)), rules::Match::Unknown);
+
+    // The cost's sacrificed (and discarded) facts answer their own references, never Remembered's.
+    const rules::ValidSelector sacrificedType =
+        rules::ValidSelector::parse("Creature.sharesCreatureTypeWith Sacrificed");
+    const rules::ValidSelector discardedType = rules::ValidSelector::parse("Creature.sharesCreatureTypeWith Discarded");
+    ASSERT_TRUE(sacrificedType.isSupported());
+    ASSERT_TRUE(discardedType.isSupported());
+    QList<rules::CardFacts> sacrificed;
+    sacrificed.append(serverrules::factsOf(lib, wolf, true));
+    QList<rules::CardFacts> discarded;
+    discarded.append(serverrules::factsOf(lib, cub, true));
+    {
+        serverrules::RefCardsScope scope(nullptr, false, nullptr, false, nullptr, &sacrificed, &discarded);
+        EXPECT_EQ(sacrificedType.matches(serverrules::factsOf(lib, wolf, true)), rules::Match::Yes);
+        EXPECT_EQ(sacrificedType.matches(serverrules::factsOf(lib, cub, true)), rules::Match::No);
+        EXPECT_EQ(discardedType.matches(serverrules::factsOf(lib, cub, true)), rules::Match::Yes);
+        EXPECT_EQ(discardedType.matches(serverrules::factsOf(lib, wolf, true)), rules::Match::No);
+    }
+
+    // The offered trigger's objects answer `TriggeredCards` and `TriggeredAttacker`.
+    const rules::ValidSelector triggerCards = rules::ValidSelector::parse("Card.sharesCardTypeWith TriggeredCards");
+    const rules::ValidSelector triggerAttacker =
+        rules::ValidSelector::parse("Creature.sharesCreatureTypeWith TriggeredAttacker");
+    ASSERT_TRUE(triggerCards.isSupported());
+    ASSERT_TRUE(triggerAttacker.isSupported());
+    EXPECT_EQ(triggerCards.matches(serverrules::factsOf(lib, wolf, true)), rules::Match::Unknown);
+    {
+        serverrules::TriggeredObjectsScope objects(nullptr, wolf, nullptr, nullptr, false);
+        EXPECT_EQ(triggerCards.matches(serverrules::factsOf(lib, wolf, true)), rules::Match::Yes);
+        EXPECT_EQ(triggerCards.matches(serverrules::factsOf(lib, bear, true)), rules::Match::Yes);
+        EXPECT_EQ(triggerAttacker.matches(serverrules::factsOf(lib, wolf, true)), rules::Match::Yes);
+        EXPECT_EQ(triggerAttacker.matches(serverrules::factsOf(lib, cub, true)), rules::Match::No);
+    }
+    EXPECT_EQ(triggerCards.matches(serverrules::factsOf(lib, wolf, true)), rules::Match::Unknown);
+}
+
 TEST_F(ValidSharesPairedTest, PairedFactsReadTheRecordedPair)
 {
     startGame();

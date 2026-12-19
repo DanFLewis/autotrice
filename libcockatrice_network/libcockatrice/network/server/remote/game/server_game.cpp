@@ -1699,6 +1699,9 @@ void Server_Game::recordTurnHistory(const TriggerEvent &event)
             rules::TurnCast cast;
             cast.casterId = event.controllerId;
             cast.spell = event.spell;
+            // Q1b: the cast card's identity, so `CastSaSource` can tell it from the resolving source in this turn's
+            // cast history (the card keeps its identity across the stack).
+            cast.card = reinterpret_cast<quintptr>(event.subject.data());
             editTurnHistory().addCast(cast);
             break;
         }
